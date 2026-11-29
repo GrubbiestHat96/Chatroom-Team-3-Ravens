@@ -12,6 +12,7 @@ import java.util.Map;
 import java.awt.event.ActionListener;
 
 public class ChatWindow extends JFrame {
+	public static final String TEAM_CHAT = "Team Chat";
 
     // Colors for our dark chat window
     private final Color background = new Color(10, 10, 10);
@@ -53,7 +54,7 @@ public class ChatWindow extends JFrame {
     public ChatWindow() {
 
         // Set up the main window
-        setTitle("Navy Chatroom - Team 3 Ravens");
+        setTitle("Ravens Chat");
         setSize(900, 550);
         setMinimumSize(new Dimension(650, 400));
         setLocationRelativeTo(null);
@@ -170,6 +171,8 @@ public class ChatWindow extends JFrame {
     // This username comes from the server after connecting
     public void setMyUsername(String username) {
         myUsername = username;
+        setTitle("Ravens Chat — " + username);
+		conversationModel.removeElement(username);
     }
 
     // TODO: server.ClientHandler has an active list but it doesn't send that list
@@ -177,6 +180,7 @@ public class ChatWindow extends JFrame {
     public void setConnectedUsers(List<String> usernames) {
         String selected = conversationList.getSelectedValue();
         conversationModel.clear();
+		conversationModel.addElement(TEAM_CHAT);
 
         for (String username : usernames) {
             if (username != null && !username.isBlank()
@@ -186,11 +190,10 @@ public class ChatWindow extends JFrame {
             }
         }
 
-        if (selected != null && conversationModel.contains(selected)) {
+		if (selected != null && conversationModel.contains(selected)) {
             conversationList.setSelectedValue(selected, true);
         } else {
-            conversationList.clearSelection();
-            showChat(null);
+			conversationList.setSelectedValue(TEAM_CHAT, true);
         }
         updateSendButton();
     }
@@ -215,6 +218,10 @@ public class ChatWindow extends JFrame {
         addConversation(sender);
         saveMessage(sender, new ChatLine(sender, text, false));
     }
+
+	public void addRoomMessage(String sender, String text, boolean sentByMe) {
+		saveMessage(TEAM_CHAT, new ChatLine(sender, text, sentByMe));
+	}
 
     // Save a message in the right conversation
     private void saveMessage(String chat, ChatLine line) {
@@ -290,10 +297,32 @@ public class ChatWindow extends JFrame {
     // TODO: Chat history here is temporary until DatabaseManager is implemented
 
     public static void main(String[] args) {
-        String host = args.length > 0 ? args[0] : "localhost";
-
         SwingUtilities.invokeLater(() -> {
             ChatWindow window = new ChatWindow();
+            String host;
+            int port;
+            if (args.length > 0) {
+                host = args[0];
+                port = args.length > 1 ? Integer.parseInt(args[1]) : 5000;
+            } else {
+                var address = new JTextField("localhost", 16);
+                var portField = new JSpinner(new SpinnerNumberModel(5000, 1, 65535, 1));
+                var form = new JPanel(new GridLayout(0, 2, 8, 8));
+                form.add(new JLabel("Server address"));
+                form.add(address);
+                form.add(new JLabel("Port"));
+                form.add(portField);
+                window.setVisible(true);
+                window.setConnectionStatus("Choose a server to join", false);
+                if (JOptionPane.showConfirmDialog(window, form, "Join Ravens Chat",
+                        JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
+                    window.dispose();
+                    return;
+                }
+                host = address.getText().strip();
+                if (host.isEmpty()) host = "localhost";
+                port = (Integer) portField.getValue();
+            }
             Controller controller = new Controller(window);
 
             window.addWindowListener(new WindowAdapter() {
@@ -304,7 +333,8 @@ public class ChatWindow extends JFrame {
             });
 
             window.setVisible(true);
-            controller.connect(host, 5000);
+            window.setConnectionStatus("Connecting to " + host + ":" + port, false);
+			controller.connect(host, port);
         });
     }
 }

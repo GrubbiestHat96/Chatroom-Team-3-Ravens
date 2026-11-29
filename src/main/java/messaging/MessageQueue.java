@@ -18,25 +18,31 @@ public class MessageQueue implements AutoCloseable {
     private final String topic = "chat-msg";
 
     public MessageQueue() {
+        this("localhost:9092");
+    }
+
+    public MessageQueue(String bootstrapServers) {
         Properties settings = new Properties();
 
-        settings.put("bootstrap.servers", "localhost:9092");
+        settings.put("bootstrap.servers", bootstrapServers);
         settings.put("key.serializer", StringSerializer.class.getName());
         settings.put("value.serializer", StringSerializer.class.getName());
         settings.put("acks", "all");
+        settings.put("max.block.ms", "5000");
+        settings.put("request.timeout.ms", "5000");
+        settings.put("delivery.timeout.ms", "10000");
 
         producer = new KafkaProducer<>(settings);
     }
 
     public void sendMessage(Message message) throws Exception {
-        ProducerRecord<String, String> record = new ProducerRecord<>(
-            topic,
-            message.getSender(),
-            message.getTxt()
-        );
-
-        producer.send(record).get();
+        publish(topic, message.getSender(), message.getTxt());
         System.out.println("Sent: " + message);
+    }
+
+    public void publish(String destination, String key, String value)
+            throws java.util.concurrent.ExecutionException, InterruptedException {
+        producer.send(new ProducerRecord<>(destination, key, value)).get();
     }
 
     @Override
