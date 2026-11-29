@@ -17,7 +17,6 @@ import java.util.concurrent.Executors;
 
 import javax.swing.SwingUtilities;
 
-import model.Message;
 
 public class Controller implements ActionListener {
 
@@ -128,6 +127,51 @@ public class Controller implements ActionListener {
 
     // Deciding whether a received line is our username, a message or a server notice
     private void handleServerMessage(String received) {
+		if (received.startsWith("CONNECTED|")) {
+			username = received.substring("CONNECTED|".length()).trim();
+			connected = true;
+			SwingUtilities.invokeLater(() -> {
+				chatWindow.setMyUsername(username);
+				chatWindow.setConnectionStatus("Connected as " + username, true);
+			});
+			return;
+		}
+
+		if (received.startsWith("USERS")) {
+			String[] fields = received.split("\\|", -1);
+			updateConnectedUsers(java.util.Arrays.asList(fields).subList(1, fields.length));
+			return;
+		}
+
+		if (received.startsWith("MESSAGE|")) {
+			String[] fields = received.split("\\|", 3);
+			if (fields.length == 3) {
+				SwingUtilities.invokeLater(() ->
+						chatWindow.addRoomMessage(fields[1], fields[2], fields[1].equals(username)));
+			}
+			return;
+		}
+
+		if (received.startsWith("DIRECT|")) {
+			String[] fields = received.split("\\|", 3);
+			if (fields.length == 3) {
+				SwingUtilities.invokeLater(() -> chatWindow.addReceivedMessage(fields[1], fields[2]));
+			}
+			return;
+		}
+
+        if (received.startsWith("SENT|")) {
+            String[] fields = received.split("\\|", 3);
+            if (fields.length == 3) {
+                SwingUtilities.invokeLater(() -> chatWindow.addSentMessage(fields[1], fields[2]));
+            }
+            return;
+        }
+
+		if (received.startsWith("NOTICE|")) {
+			showStatus(received.substring("NOTICE|".length()), connected);
+			return;
+		}
 
         // Server currently sends: Connected as client N. Use message>client 0 or logout.
         if (received.startsWith("Connected as ")) {
@@ -178,25 +222,26 @@ public class Controller implements ActionListener {
         }
 
 
-        // Use the existing Message model with the real username from the server
-        Message message = new Message(username, text);
+        if (text.length() > 4000) {
+            showStatus("Messages can contain up to 4000 characters", true);
+            return;
+        }
 
         sendThread.execute(() -> {
             try {
-                // Server.java expects the message first, then >, then recipient name
+				// Team Chat is broadcast; named conversations are private messages.
                 DataOutputStream stream = output;
                 if (stream == null) {
                     throw new IOException("Not connected");
                 }
                 synchronized (stream) {
-                    stream.writeUTF(message.getTxt() + ">" + recipient);
+					stream.writeUTF(ChatWindow.TEAM_CHAT.equals(recipient)
+							? "CHAT|" + text
+							: "DM|" + recipient + "|" + text);
                     stream.flush();
                 }
 
-                SwingUtilities.invokeLater(() -> {
-                    chatWindow.addSentMessage(recipient, message.getTxt());
-                    chatWindow.clearMessageIfUnchanged(text);
-                });
+                SwingUtilities.invokeLater(() -> chatWindow.clearMessageIfUnchanged(text));
             } catch (IOException e) {
                 showStatus("Could not send message: " + e.getMessage(), connected);
             }

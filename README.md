@@ -1,69 +1,66 @@
-# Chatroom-Team-3-Ravens
+# Ravens Chat
 
-## Requirements
+Ravens Chat is a Java Swing desktop app. Team Chat sends to everyone online,
+and selecting a connected user opens a one-to-one conversation. The host
+publishes both types of messages to Kafka and delivers them to clients after
+consuming them from the `ravens-chat` topic.
 
-Install JDK 25 and Apache Maven. Check `java -version`, `javac -version`,
-and `mvn -version`. Run the following commands from your cloned project folder.
-The first build needs internet access to download dependencies.
+## Build with Maven
 
-## Build (each group member)
-
-```powershell
-mvn clean package dependency:copy-dependencies
-```
-
-This creates compiled files and dependency jars in `target`. No `work` folder
-or files from another person's computer are needed. Rebuild after source edits.
-
-## Run locally
-
-In one terminal, start the server:
+Install JDK 25 and Apache Maven. From the project folder, run:
 
 ```powershell
-java -cp "target/classes;target/dependency/*" server.Server
+mvn package dependency:copy-dependencies "-DincludeScope=runtime"
 ```
 
-In two separate terminals, start clients:
+This runs the tests, builds the desktop JAR, and copies runtime dependencies
+for the server.
+
+## Host the room
+
+Start an Apache Kafka 4.1.2 broker using the
+[Kafka quickstart](https://kafka.apache.org/41/getting-started/quickstart/).
+The default broker address is `localhost:9092`. On Windows, run the Kafka
+scripts from the extracted distribution's `bin\windows` folder.
+
+In a separate PowerShell window in the project folder, start one chat server:
 
 ```powershell
-java -cp target/classes client.Client localhost
+.\Start-Server.ps1
 ```
 
-Each client displays its assigned name. To send to `client 1`, type:
+Wait for the server to report its listening port. Use `-Port` to change
+port 5000 and `-KafkaBroker` to point to another broker. Keep both Kafka and
+the chat server running. The server creates its topic on startup. If port
+5000 is already occupied, stop the old server or choose another port.
 
-```text
-Hello>client 1
-```
+## Join on a desktop
 
-Put the message before `>` and the exact connected recipient name after it.
-Type `logout` to leave. Stop the server with Ctrl+C.
-Names increment on each connection and reset when the server restarts.
-
-On macOS/Linux, replace the semicolon in the server classpath with a colon.
-
-## Group members on different computers
-
-Only one person runs the server. Everyone else runs a client using the server
-computer's reachable hostname or IP address instead of `localhost`:
+Open `RavensChat.exe` from the complete Windows app folder, or run the
+Maven-built desktop JAR with Java 25:
 
 ```powershell
-java -cp target/classes client.Client SERVER_ADDRESS
+java -jar target/chatroom-1.0-SNAPSHOT.jar
 ```
 
-Replace `SERVER_ADDRESS` with the actual address. Port 5000 must be reachable
-between the computers. `localhost` always refers to your own computer.
+Enter the host computer's address and the chat port in the Join window.
+Use `localhost` for clients on the host computer. Teammates on the same
+network enter the host's IPv4 address. The host's chat port must be reachable
+from their computers. Campus or guest Wi-Fi may isolate devices.
 
-## Kafka status
+Use the app on a trusted local network. Usernames are assigned per connection
+and conversation history is shown only while the app is open.
 
-The server constructs a Kafka producer configured for `localhost:9092`, but the
-current chat handler does not call `sendMessage`. Chat delivery currently uses
-sockets. Kafka publishing/consuming is not yet integrated into chat delivery.
-Running the separate demo requires Kafka at that address and the `chat-msg` topic:
+## Package the Windows app
+
+After the Maven build, run these commands from the project folder with
+`jpackage` from JDK 25:
 
 ```powershell
-java -cp "target/classes;target/dependency/*" messaging.MessageConsumer
-java -cp "target/classes;target/dependency/*" messaging.KafkaDemo
+New-Item -ItemType Directory -Force target/app-input
+Copy-Item target/chatroom-1.0-SNAPSHOT.jar target/app-input/
+jpackage --type app-image --name RavensChat --input target/app-input --main-jar chatroom-1.0-SNAPSHOT.jar --dest target/dist --add-modules java.desktop
 ```
 
-Run those two commands in separate terminals. This verifies the Kafka demo,
-not the chat handler's Kafka integration.
+Share the entire `target/dist/RavensChat` folder. The app includes its
+Java runtime. Only the host needs to run the chat server and Kafka.
