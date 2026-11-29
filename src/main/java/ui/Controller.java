@@ -18,6 +18,7 @@ import java.util.concurrent.Executors;
 import javax.swing.SwingUtilities;
 
 import model.Message;
+import loginCode.LoginCode;
 
 public class Controller implements ActionListener {
 
@@ -25,7 +26,8 @@ public class Controller implements ActionListener {
 
     // Keep track of buttons by their action names
     private final Map<String, JButton> registeredButtons = new HashMap<>();
-
+    private final Login gui;
+	
     public static final String SEND = "SEND";
 
     // Socket and streams used for talking to Server.java
@@ -43,7 +45,7 @@ public class Controller implements ActionListener {
 
     public Controller(ChatWindow chatWindow) {
         this.chatWindow = chatWindow;
-
+	this.gui = gui;
         // Register the real Send button and Enter key with this controller
         registerButton(SEND, chatWindow.getSendButton());
         chatWindow.registerEnterAction(this);
@@ -79,6 +81,18 @@ public class Controller implements ActionListener {
             case SEND:
                 btnSend();
                 break;
+	    case "LOGIN":
+		gui.switchView("LOGIN");
+		break;
+	    case "SIGNUP":
+		gui.switchView("SIGNUP");
+		break;
+	    case "SUBMIT_LOGIN":
+		handlerForLogin();
+		break;
+	    case "SUBMIT_SIGNUP":
+		handlerForSignup();
+		break;
             default:
                 // TODO: Need to Add more actions
                 break;
@@ -232,4 +246,58 @@ public class Controller implements ActionListener {
         }
         sendThread.shutdownNow();
     }
+//tylissa: handlers for logins and new users
+	private void handlerForLogin() {
+		String user = gui.loginUsernameField.getText().trim().toLowerCase();
+		String pass = new String(gui.loginPasswordField.getPassword());
+
+		//checks if the user is in the system
+		if (LoginCode.login(user, pass) == true) {
+			gui.statusLabel.setForeground(new Color(25, 135, 84));
+			gui.statusLabel.setText("Success! Logged in as: " + user);
+		} else {
+			gui.statusLabel.setForeground(new Color(220, 53, 69));
+			gui.statusLabel.setText("Invalid username or password.");
+		}
+	}
+	private void handlerForSignup() {
+		String first = gui.fNameField.getText().trim();
+		String last = gui.lNameField.getText().trim();
+		String pass = new String(gui.signupPasswordField.getPassword());
+		
+		
+		if (first.isEmpty() || last.isEmpty() || pass.isEmpty()) {
+			gui.label.setForeground(new Color(220, 53, 69));
+			gui.label.setText("Please fill out all fields.");
+			return;
+		}
+		
+		//sets the username
+		String finalUsername = LoginCode.setUsername(first, last);
+		List<String> passwordReqs = LoginCode.checkPassword(pass);
+		
+		/* 
+		 * determines if the password meets all requirements or not
+		 * if not, it tells the user what's wrong
+		 */
+		if(passwordReqs.isEmpty()) {
+			LoginCode.addUser(finalUsername, pass);
+			gui.label.setForeground(new Color(25, 135, 84));
+			gui.label.setText("Account created! Your username is: " + finalUsername);
+			gui.fNameField.setText("");
+			gui.lNameField.setText("");
+			gui.signupPasswordField.setText(" ");
+			gui.passFeedback.setText(" ");
+		} else {
+			gui.label.setText("Your password is missing: ");
+			gui.label.setForeground(Color.RED);
+			StringBuilder message = new StringBuilder();
+			for(String s: passwordReqs) {
+				message.append("[x] ").append(s).append("\n");
+			}
+			gui.passFeedback.setText(message.toString());
+			gui.signupPasswordField.setText("");
+		}
+	}
 }
+
