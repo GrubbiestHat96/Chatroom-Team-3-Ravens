@@ -14,7 +14,7 @@ public class Server {
     private final ConcurrentSkipListMap<String, ClientHandler> clients = new ConcurrentSkipListMap<>();
 
     public static void main(String[] args) throws Exception {
-        int port = args.length > 0 ? Integer.parseInt(args[0]) : 5000;
+        int port = args.length > 0 ? Integer.parseInt(args[0]) : 5001;
         String broker = args.length > 1 ? args[1] : "localhost:9092";
         new Server().serve(port, broker);
     }

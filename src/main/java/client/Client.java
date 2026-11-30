@@ -13,7 +13,7 @@ public class Client implements Observer {
 public static void main(String[] args) throws Exception, UnknownHostException, IOException {
 			String host = args.length > 0 ? args[0] : "localhost";
 
-			Socket socket = new Socket(host, 5000);
+			Socket socket = new Socket(host, 5001);
 
 		BufferedReader keyboard = new BufferedReader(
 				new InputStreamReader(System.in));

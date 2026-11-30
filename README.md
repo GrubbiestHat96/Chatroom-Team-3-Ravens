@@ -30,9 +30,9 @@ In a separate PowerShell window in the project folder, start one chat server:
 ```
 
 Wait for the server to report its listening port. Use `-Port` to change
-port 5000 and `-KafkaBroker` to point to another broker. Keep both Kafka and
+port 5001 and `-KafkaBroker` to point to another broker. Keep both Kafka and
 the chat server running. The server creates its topic on startup. If port
-5000 is already occupied, stop the old server or choose another port.
+5001 is already occupied, check whether your chat server is already running.
 
 ## Join on a desktop
 
@@ -43,10 +43,16 @@ Maven-built desktop JAR with Java 25:
 java -jar target/chatroom-1.0-SNAPSHOT.jar
 ```
 
-Enter the host computer's address and the chat port in the Join window.
-Use `localhost` for clients on the host computer. Teammates on the same
-network enter the host's IPv4 address. The host's chat port must be reachable
-from their computers. Campus or guest Wi-Fi may isolate devices.
+After sign-in, the app connects automatically to `localhost:5001`. Teammates
+on the same network can pass the host's IPv4 address and port at startup:
+
+```powershell
+java -jar target/chatroom-1.0-SNAPSHOT.jar 192.168.1.25 5001
+```
+
+Replace the example IP with the host's address. The Windows executable
+accepts the same arguments. The host's chat port must be reachable from
+teammates' computers. Campus or guest Wi-Fi may isolate devices.
 
 Use the app on a trusted local network. Usernames are assigned per connection
 and conversation history is shown only while the app is open.

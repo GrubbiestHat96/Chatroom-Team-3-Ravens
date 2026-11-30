@@ -1,6 +1,6 @@
 param(
     [ValidateRange(1, 65535)]
-    [int]$Port = 5000,
+    [int]$Port = 5001,
     [string]$KafkaBroker = "localhost:9092"
 )
 

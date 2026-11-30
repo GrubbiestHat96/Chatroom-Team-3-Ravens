@@ -1,7 +1,7 @@
 param(
 	[string]$ServerAddress,
 	[ValidateRange(1, 65535)]
-	[int]$Port = 5000
+	[int]$Port = 5001
 )
 
 $ErrorActionPreference = "Stop"

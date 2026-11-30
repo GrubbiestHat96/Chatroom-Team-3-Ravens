@@ -1,5 +1,6 @@
 package ui;
 
+import java.awt.Color;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.util.Collections;
@@ -12,11 +13,13 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import javax.swing.SwingUtilities;
 
+import loginCode.LoginCode;
 
 public class Controller implements ActionListener {
 
@@ -24,7 +27,8 @@ public class Controller implements ActionListener {
 
     // Keep track of buttons by their action names
     private final Map<String, JButton> registeredButtons = new HashMap<>();
-    private final Login gui;
+    private final LoginGUI gui;
+    private final Runnable onLoginSuccess;
 	
     public static final String SEND = "SEND";
 
@@ -41,12 +45,26 @@ public class Controller implements ActionListener {
         return thread;
     });
 
-    public Controller(ChatWindow chatWindow) {
+    private Controller(ChatWindow chatWindow, LoginGUI gui, Runnable onLoginSuccess) {
         this.chatWindow = chatWindow;
-	this.gui = gui;
+        this.gui = gui;
+        this.onLoginSuccess = onLoginSuccess;
+    }
+
+    public Controller(ChatWindow chatWindow) {
+        this(chatWindow, null, null);
         // Register the real Send button and Enter key with this controller
         registerButton(SEND, chatWindow.getSendButton());
         chatWindow.registerEnterAction(this);
+    }
+
+    public Controller(LoginGUI gui, Runnable onLoginSuccess) {
+        this(null, gui, onLoginSuccess);
+    }
+
+    static void launch(String[] args) {
+        SwingUtilities.invokeLater(() ->
+                new LoginGUI(() -> ChatWindow.openChat(args)).setVisible(true));
     }
 
     // Register an actual Swing button with an action name
@@ -125,7 +143,7 @@ public class Controller implements ActionListener {
                 }
 
             } catch (IOException e) {
-                result = "Connection error: " + e.getMessage();
+                result = "Connection to " + host + ":" + port + " failed: " + e.getMessage();
             } finally {
                 connected = false;
                 output = null;
@@ -292,13 +310,13 @@ public class Controller implements ActionListener {
     }
 //tylissa: handlers for logins and new users
 	private void handlerForLogin() {
-		String user = gui.loginUsernameField.getText().trim().toLowerCase();
+		String user = gui.loginUsernameField.getText().trim().toLowerCase(Locale.ROOT);
 		String pass = new String(gui.loginPasswordField.getPassword());
 
 		//checks if the user is in the system
-		if (LoginCode.login(user, pass) == true) {
-			gui.statusLabel.setForeground(new Color(25, 135, 84));
-			gui.statusLabel.setText("Success! Logged in as: " + user);
+		if (LoginCode.login(user, pass)) {
+			gui.dispose();
+			onLoginSuccess.run();
 		} else {
 			gui.statusLabel.setForeground(new Color(220, 53, 69));
 			gui.statusLabel.setText("Invalid username or password.");
@@ -317,7 +335,8 @@ public class Controller implements ActionListener {
 		}
 		
 		//sets the username
-		String finalUsername = LoginCode.setUsername(first, last);
+		String finalUsername = LoginCode.setUsername(
+				first.toLowerCase(Locale.ROOT), last.toLowerCase(Locale.ROOT));
 		List<String> passwordReqs = LoginCode.checkPassword(pass);
 		
 		/* 

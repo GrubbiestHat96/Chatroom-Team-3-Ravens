@@ -34,14 +34,14 @@ public class LoginGUI extends JFrame {
 	private final Color CARD_BG = Color.WHITE;
 	private final Color TEXT_DARK = new Color(33, 37, 41);
 
-	public LoginGUI() {
-		this.listener = new Controller_Login(this);
+	public LoginGUI(Runnable onLoginSuccess) {
+		this.listener = new Controller(this, onLoginSuccess);
 
 		// default user for testing
 		LoginCode.storage.put("test", "Password1!");
 
-		setTitle("[PLACEHOLDER]");
-		setSize(460, 520);
+		setTitle("Ravens Chat Sign In");
+		setSize(460, 600);
 		setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 		setLocationRelativeTo(null);
 		setLayout(new BorderLayout());
@@ -66,8 +66,8 @@ public class LoginGUI extends JFrame {
 		banner.setBackground(PRIMARY_COLOR);
 		banner.setBorder(new EmptyBorder(25, 20, 20, 20));
 
-		JLabel welcomeTitle = new JLabel("Welcome to [PLACEHOLDER]");
-		welcomeTitle.setFont(new Font("Roboto", Font.BOLD, 70));
+		JLabel welcomeTitle = new JLabel("Welcome to Ravens Chat");
+		welcomeTitle.setFont(new Font("Roboto", Font.BOLD, 28));
 		welcomeTitle.setForeground(Color.WHITE);
 		welcomeTitle.setAlignmentX(Component.CENTER_ALIGNMENT);
 
@@ -200,7 +200,7 @@ public class LoginGUI extends JFrame {
 		btn.setFocusPainted(false);
 		btn.setBorderPainted(false);
 		btn.setCursor(new Cursor(Cursor.HAND_CURSOR));
-		btn.setPreferredSize(new Dimension(200, 34));
+		btn.setPreferredSize(new Dimension(175, 34));
 		return btn;
 	}
 
