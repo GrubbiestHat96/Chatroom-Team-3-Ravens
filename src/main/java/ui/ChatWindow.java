@@ -293,36 +293,17 @@ public class ChatWindow extends JFrame {
     }
 
     // TODO: Group chats
-    // TODO: Login and Create Account screens are being made by TA
     // TODO: Chat history here is temporary until DatabaseManager is implemented
 
     public static void main(String[] args) {
+        Controller.launch(args);
+    }
+
+    static void openChat(String[] args) {
         SwingUtilities.invokeLater(() -> {
             ChatWindow window = new ChatWindow();
-            String host;
-            int port;
-            if (args.length > 0) {
-                host = args[0];
-                port = args.length > 1 ? Integer.parseInt(args[1]) : 5000;
-            } else {
-                var address = new JTextField("localhost", 16);
-                var portField = new JSpinner(new SpinnerNumberModel(5000, 1, 65535, 1));
-                var form = new JPanel(new GridLayout(0, 2, 8, 8));
-                form.add(new JLabel("Server address"));
-                form.add(address);
-                form.add(new JLabel("Port"));
-                form.add(portField);
-                window.setVisible(true);
-                window.setConnectionStatus("Choose a server to join", false);
-                if (JOptionPane.showConfirmDialog(window, form, "Join Ravens Chat",
-                        JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
-                    window.dispose();
-                    return;
-                }
-                host = address.getText().strip();
-                if (host.isEmpty()) host = "localhost";
-                port = (Integer) portField.getValue();
-            }
+            String host = args.length > 0 ? args[0] : "localhost";
+            int port = args.length > 1 ? Integer.parseInt(args[1]) : 5001;
             Controller controller = new Controller(window);
 
             window.addWindowListener(new WindowAdapter() {
