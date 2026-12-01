@@ -23,7 +23,7 @@ public class MessageConsumer {
     public static void main(String[] args) {
         Properties settings = new Properties();
 
-        settings.put("bootstrap.servers", "localhost:9092");
+        settings.put("bootstrap.servers", "0.0.0.0:5000");
         settings.put("group.id", "navychat-console-demo");
         settings.put("key.deserializer",
                 StringDeserializer.class.getName());

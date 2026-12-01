@@ -8,17 +8,19 @@
 package messaging;
 
 import java.util.Properties;
-import model.Message;
+
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.StringSerializer;
+
+import model.Message;
 
 public class MessageQueue implements AutoCloseable {
     private final KafkaProducer<String, String> producer;
     private final String topic = "chat-msg";
 
     public MessageQueue() {
-        this("localhost:9092");
+        this("0.0.0.0:5000");
     }
 
     public MessageQueue(String bootstrapServers) {
