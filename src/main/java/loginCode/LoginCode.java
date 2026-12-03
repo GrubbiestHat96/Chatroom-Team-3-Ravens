@@ -1,15 +1,22 @@
 package loginCode;
 
 import java.util.HashMap;
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.File;
+import java.io.FileReader;
+import java.io.FileWriter;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 /*things to add:
  * + new account creation and storage
  * + prompt user to relogin after account creation
  * + login 
  * 		- tell the user their username (if their username doesn't exist, prompt them to make a new account)
  * 		- the the user their password is incorrect (if the username exists)
- * +  append a number to a user's name if their username already exists
+ * x append a number to a user's name if their username already exists
  */
 public class LoginCode {
 	public static String user;
@@ -24,11 +31,40 @@ public class LoginCode {
 	public static boolean  lengthCheck;
 	public static int count = 1;
 
-	//hashmap used to store usernames (key) and passwords (val)
+
 	public static HashMap<String, String> storage = new HashMap<String, String>();
+	private static final String FILE_NAME = "user_storage";
+
+	public static void loadUsers() {
+		File file = new File(FILE_NAME);
+		if(!file.exists()) {
+			return;
+		}
+
+		try (BufferedReader reader = new BufferedReader(new FileReader(file))){
+			String line;
+			while((line = reader.readLine()) != null) {
+				String[] parts = line.split(":", 2);
+				if(parts.length == 2) {
+					storage.put(parts[0], parts[1]);
+				}
+			}
+		} catch (IOException e) {
+			System.out.println("Error loading users: " + e.getMessage());
+		}
+	}
 	
+	public static void saveUsers() {
+		try(BufferedWriter writer = new BufferedWriter(new FileWriter(FILE_NAME))){
+			for(Map.Entry<String, String> entry : storage.entrySet()) {
+				writer.write(entry.getKey() + ":" + entry.getValue());
+				writer.newLine();
+			}
+		} catch (IOException e) {
+			System.out.println("Error saving users: " + e.getMessage());
+		}
+	}
 	public static String setUsername(String fname, String lname) {
-		//takes the user's first and last name to create a username
 		char first = fname.charAt(0);
 		String temp = first + lname;
 		if(temp.length() > 16) {
@@ -36,7 +72,7 @@ public class LoginCode {
 		} else {
 			user = temp;
 		}
-		//if the username already exists, append a number to the username
+
 		if(storage.containsKey(user)) {
 			for(String u : storage.keySet()) {
 				String[] result = u.split("\\d+");
@@ -50,8 +86,6 @@ public class LoginCode {
 		return user;
 	}
 
-	//the method will return a list of criteria the password didn't meet
-	//the list will be empty if the passwords meets all criteria
 	public static List<String> checkPassword(String tempPassword) {
 		List<String> reqs = new ArrayList<>();
 		if(storage.get(user) == null) {
@@ -106,6 +140,7 @@ public class LoginCode {
 	
 	public static void addUser(String username, String password) {
 		storage.put(username, password);
+		saveUsers();
 	}
 	
 	public static boolean login(String user, String password) {

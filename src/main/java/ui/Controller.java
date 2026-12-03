@@ -3,20 +3,23 @@ package ui;
 import java.awt.Color;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.Map;
-import javax.swing.JButton;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.time.Instant;
+import java.util.UUID;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import java.util.function.Consumer;
+import javax.swing.JButton;
 import javax.swing.SwingUtilities;
 
 import loginCode.LoginCode;
@@ -28,7 +31,7 @@ public class Controller implements ActionListener {
     // Keep track of buttons by their action names
     private final Map<String, JButton> registeredButtons = new HashMap<>();
     private final LoginGUI gui;
-    private final Runnable onLoginSuccess;
+    private final Consumer<String> onLoginSuccess;
 	
     public static final String SEND = "SEND";
 
@@ -45,7 +48,7 @@ public class Controller implements ActionListener {
         return thread;
     });
 
-    private Controller(ChatWindow chatWindow, LoginGUI gui, Runnable onLoginSuccess) {
+    private Controller(ChatWindow chatWindow, LoginGUI gui, Consumer<String> onLoginSuccess) {
         this.chatWindow = chatWindow;
         this.gui = gui;
         this.onLoginSuccess = onLoginSuccess;
@@ -56,15 +59,18 @@ public class Controller implements ActionListener {
         // Register the real Send button and Enter key with this controller
         registerButton(SEND, chatWindow.getSendButton());
         chatWindow.registerEnterAction(this);
+        chatWindow.setReceiptHandler(this::sendReceipt);
     }
 
-    public Controller(LoginGUI gui, Runnable onLoginSuccess) {
+    public Controller(LoginGUI gui, Consumer<String> onLoginSuccess) {
         this(null, gui, onLoginSuccess);
     }
 
     static void launch(String[] args) {
+        // Nimai: Loads saved accounts before opening the login screen.
+        LoginCode.loadUsers();
         SwingUtilities.invokeLater(() ->
-                new LoginGUI(() -> ChatWindow.openChat(args)).setVisible(true));
+                new LoginGUI(user -> ChatWindow.openChat(args, user)).setVisible(true));
     }
 
     // Register an actual Swing button with an action name
@@ -126,7 +132,7 @@ public class Controller implements ActionListener {
     }
 
     // Connect to the server
-    public void connect(String host, int port) {
+    public void connect(String host, int port, String accountUsername) {
         Thread receiveThread = new Thread(() -> {
             String result = "Disconnected from server";
             try (Socket connection = new Socket()) {
@@ -137,8 +143,14 @@ public class Controller implements ActionListener {
                 DataInputStream input = new DataInputStream(connection.getInputStream());
                 output = new DataOutputStream(connection.getOutputStream());
 
+                // Nimai: Sends the signed-in username so chat can display it.
+                writeFrame("JOIN|" + accountUsername);
                 while (!connection.isClosed()) {
                     String received = input.readUTF();
+                    if (received.startsWith("JOIN_FAILED|")) {
+                        result = received.substring("JOIN_FAILED|".length());
+                        break;
+                    }
                     handleServerMessage(received);
                 }
 
@@ -148,6 +160,7 @@ public class Controller implements ActionListener {
                 connected = false;
                 output = null;
                 socket = null;
+                SwingUtilities.invokeLater(chatWindow::failPendingMessages);
                 showStatus(result, false);
             }
         }, "chat-receive-thread");
@@ -158,6 +171,35 @@ public class Controller implements ActionListener {
 
     // Deciding whether a received line is our username, a message or a server notice
     private void handleServerMessage(String received) {
+        // Nimai: Matches confirmations and read receipts to the original message ID.
+        String[] frame = received.split("\\|", 5);
+        switch (frame[0]) {
+            case "ROOM2", "DIRECT2" -> {
+                if (frame.length == 5) {
+                    Instant time = Instant.ofEpochMilli(Long.parseLong(frame[3]));
+                    SwingUtilities.invokeLater(() -> chatWindow.addIncoming(frame[1],
+                            frame[2], frame[4], time, frame[0].equals("ROOM2")));
+                }
+                return;
+            }
+            case "SENT2" -> {
+                if (frame.length == 3) {
+                    Instant time = Instant.ofEpochMilli(Long.parseLong(frame[2]));
+                    SwingUtilities.invokeLater(() -> chatWindow.updateMessage(frame[1], time, ""));
+                }
+                return;
+            }
+            case "FAILED2", "READ2" -> {
+                if (frame.length >= 2) {
+                    String status = frame[0].equals("READ2") ? "Read" : "Not sent";
+                    SwingUtilities.invokeLater(() -> chatWindow.updateMessage(frame[1], null, status));
+                    if (frame[0].equals("FAILED2") && frame.length >= 3) showStatus(frame[2], connected);
+                }
+                return;
+            }
+            default -> { }
+        }
+
 		if (received.startsWith("CONNECTED|")) {
 			username = received.substring("CONNECTED|".length()).trim();
 			connected = true;
@@ -245,38 +287,47 @@ public class Controller implements ActionListener {
     }
 
     // Called when the real Send button or Enter is pressed
+    // Nimai: Shows a pending bubble immediately and marks it Not sent if sending fails.
     private void sendMessage(String recipient, String text) {
-
-        if (!connected || output == null || username == null) {
-            showStatus("Not connected to the server", false);
+        String id = UUID.randomUUID().toString();
+        chatWindow.addPending(id, recipient, text);
+        chatWindow.clearMessageIfUnchanged(text);
+        if (!connected || text.length() > 4000) {
+            chatWindow.updateMessage(id, null, "Not sent");
+            if (text.length() > 4000) showStatus("Messages can contain up to 4000 characters", connected);
             return;
         }
 
-
-        if (text.length() > 4000) {
-            showStatus("Messages can contain up to 4000 characters", true);
-            return;
-        }
-
+        boolean room = ChatWindow.TEAM_CHAT.equals(recipient);
         sendThread.execute(() -> {
             try {
-				// Team Chat is broadcast; named conversations are private messages.
-                DataOutputStream stream = output;
-                if (stream == null) {
-                    throw new IOException("Not connected");
-                }
-                synchronized (stream) {
-					stream.writeUTF(ChatWindow.TEAM_CHAT.equals(recipient)
-							? "CHAT|" + text
-							: "DM|" + recipient + "|" + text);
-                    stream.flush();
-                }
-
-                SwingUtilities.invokeLater(() -> chatWindow.clearMessageIfUnchanged(text));
+                writeFrame(room ? "CHAT2|" + id + "|" + text
+                        : "DM2|" + id + "|" + recipient + "|" + text);
             } catch (IOException e) {
+                SwingUtilities.invokeLater(() -> chatWindow.updateMessage(id, null, "Not sent"));
                 showStatus("Could not send message: " + e.getMessage(), connected);
             }
         });
+    }
+
+    private void sendReceipt(String sender, String id) {
+        if (!connected) return;
+        sendThread.execute(() -> {
+            try {
+                writeFrame("READ2|" + sender + "|" + id);
+            } catch (IOException e) {
+                showStatus("Could not send read receipt: " + e.getMessage(), connected);
+            }
+        });
+    }
+
+    private void writeFrame(String frame) throws IOException {
+        DataOutputStream stream = output;
+        if (stream == null) throw new IOException("Not connected");
+        synchronized (stream) {
+            stream.writeUTF(frame);
+            stream.flush();
+        }
     }
 
     // TODO: Server.active has the connected client handlers, but the server
@@ -316,7 +367,7 @@ public class Controller implements ActionListener {
 		//checks if the user is in the system
 		if (LoginCode.login(user, pass)) {
 			gui.dispose();
-			onLoginSuccess.run();
+			onLoginSuccess.accept(user);
 		} else {
 			gui.statusLabel.setForeground(new Color(220, 53, 69));
 			gui.statusLabel.setText("Invalid username or password.");
@@ -363,4 +414,3 @@ public class Controller implements ActionListener {
 		}
 	}
 }
-
