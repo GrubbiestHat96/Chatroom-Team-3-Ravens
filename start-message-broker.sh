@@ -71,9 +71,26 @@ if ! command -v java >/dev/null 2>&1; then
     exit 1
 fi
 
-echo "Preparing Kafka storage..."
-cluster_id="$("$storage" random-uuid)"
-"$storage" format --standalone --ignore-formatted -t "$cluster_id" -c "$config"
+if storage_info="$("$storage" info -c "$config")"; then
+    echo "Using existing Kafka storage."
+else
+    
+    if [[ "$storage_info" == *"Found metadata:"* ]] || ! awk '
+        /^Found problems?:\r?$/ { in_problems = 1; next }
+        in_problems && /^  / {
+            if ($0 ~ / (does not exist|is not formatted\.)\r?$/) fresh = 1
+            else invalid = 1
+        }
+        END { exit !(fresh && !invalid) }
+    ' <<< "$storage_info"; then
+        printf 'Could not verify Kafka storage:\n%s\n' "$storage_info" >&2
+        exit 1
+    fi
+
+    echo "Preparing Kafka storage..."
+    cluster_id="$("$storage" random-uuid)"
+    "$storage" format --standalone --ignore-formatted -t "$cluster_id" -c "$config"
+fi
 
 echo "Starting Kafka with $config"
 echo "Keep this terminal open. Press Ctrl+C to stop the broker."
