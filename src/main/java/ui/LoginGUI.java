@@ -1,8 +1,32 @@
 package ui;
-import javax.swing.*;
-import javax.swing.border.EmptyBorder;
-import java.awt.*;
+import java.awt.BorderLayout;
+import java.awt.CardLayout;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Cursor;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
 import java.awt.event.ActionListener;
+import java.util.function.Consumer;
+
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JPasswordField;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
+import javax.swing.SwingConstants;
+import javax.swing.border.EmptyBorder;
+
 import loginCode.LoginCode;
 
 public class LoginGUI extends JFrame {
@@ -34,7 +58,8 @@ public class LoginGUI extends JFrame {
 	private final Color CARD_BG = Color.WHITE;
 	private final Color TEXT_DARK = new Color(33, 37, 41);
 
-	public LoginGUI(Runnable onLoginSuccess) {
+	// Nimai: Passes the signed-in username from the login form to the chat window.
+	public LoginGUI(Consumer<String> onLoginSuccess) {
 		this.listener = new Controller(this, onLoginSuccess);
 
 		// default user for testing
@@ -180,6 +205,10 @@ public class LoginGUI extends JFrame {
 	//swaps the active cardlayout panel and updates banner button states
 	void switchView(String viewName) {
 		cardLayout.show(mainContentPanel, viewName);
+
+		// Nimai: Makes Enter submit the active login or signup form.
+		getRootPane().setDefaultButton("LOGIN".equals(viewName) ? submitBtn : createBtn);
+
 		if (viewName.equals("LOGIN")) {
 			navLoginBtn.setBackground(Color.WHITE);
 			navLoginBtn.setForeground(PRIMARY_COLOR);
@@ -268,5 +297,3 @@ public class LoginGUI extends JFrame {
 		panel.add(field, gbc);
 	}
 }
-
-

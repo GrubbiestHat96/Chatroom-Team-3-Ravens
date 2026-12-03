@@ -6,12 +6,18 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
 
 public class Server {
     private final ConcurrentSkipListMap<String, ClientHandler> clients = new ConcurrentSkipListMap<>();
+
+    private record ReceiptKey(String sender, String id) {}
+    private record PendingReceipt(String recipient) {}
+    private final ConcurrentHashMap<ReceiptKey, PendingReceipt> receipts = new ConcurrentHashMap<>();
 
     public static void main(String[] args) throws Exception {
         int port = args.length > 0 ? Integer.parseInt(args[0]) : 5001;
@@ -25,34 +31,63 @@ public class Server {
              var workers = Executors.newVirtualThreadPerTaskExecutor()) {
             System.out.println("Ravens Chat listening on port " + listener.getLocalPort()
                     + " with Kafka at " + broker);
-            for (int nextId = 0; ; nextId++) {
+            while (true) {
                 Socket socket = listener.accept();
-                String username = "client " + nextId;
-                workers.submit(() -> handle(socket, username, chat));
+                workers.submit(() -> handle(socket, chat));
             }
         }
     }
 
-    private void handle(Socket socket, String username, KafkaChat chat) {
+    private void handle(Socket socket, KafkaChat chat) {
+        String joinedUsername = null;
         try (socket;
              var input = new DataInputStream(socket.getInputStream());
              var output = new DataOutputStream(socket.getOutputStream())) {
             var client = new ClientHandler(socket, output);
-            client.send("CONNECTED|" + username);
+            // Nimai: Registers the signed-in username in the chat user list.
+            socket.setSoTimeout(5000);
+            String join = input.readUTF();
+            socket.setSoTimeout(0);
+            String username = join.startsWith("JOIN|") ? join.substring(5) : "";
+            if (username.isBlank() || username.length() > 64 || username.indexOf('|') >= 0
+                    || username.codePoints().anyMatch(Character::isISOControl)
+                    || username.equalsIgnoreCase("Team Chat")) {
+                client.send("JOIN_FAILED|A valid account username is required.");
+                return;
+            }
+
             synchronized (clients) {
+                if (clients.containsKey(username)) {
+                    client.send("JOIN_FAILED|This username is already connected: " + username);
+                    return;
+                }
+                client.send("CONNECTED|" + username);
                 clients.put(username, client);
+                joinedUsername = username;
                 sendUserList();
             }
             while (true) {
                 String request = input.readUTF();
                 if (request.equalsIgnoreCase("logout")) return;
-                handleMessage(username, client, request, chat);
+                if (request.startsWith("READ2|")) {
+                    forwardReceipt(username, request);
+                } else if (request.startsWith("CHAT2|") || request.startsWith("DM2|")) {
+                    publishTracked(username, client, request, chat);
+                } else {
+                    handleMessage(username, client, request, chat);
+                }
             }
         } catch (IOException ignored) {
             // A client can close its window at any time.
         } finally {
-            synchronized (clients) {
-                if (clients.remove(username) != null) sendUserList();
+            if (joinedUsername != null) {
+                String username = joinedUsername;
+                synchronized (clients) {
+                    clients.remove(username);
+                    receipts.entrySet().removeIf(entry -> entry.getKey().sender().equals(username)
+                            || entry.getValue().recipient().equals(username));
+                    sendUserList();
+                }
             }
         }
     }
@@ -70,7 +105,7 @@ public class Server {
         } else {
             int separator = request.lastIndexOf('>');
             if (separator < 0) {
-                client.send("NOTICE|Use Team Chat or message>client 0");
+                client.send("NOTICE|Use Team Chat or message>username");
                 return;
             }
             recipient = request.substring(separator + 1).strip();
@@ -94,7 +129,89 @@ public class Server {
         }
     }
 
+    // Nimai: Carries the message ID and send time through Kafka for per-message feedback.
+    private void publishTracked(String sender, ClientHandler client, String request, KafkaChat chat)
+            throws IOException {
+        boolean room = request.startsWith("CHAT2|");
+        String[] fields = request.split("\\|", room ? 3 : 4);
+        if (fields.length != (room ? 3 : 4)) return;
+        String id = fields[1];
+        try {
+            if (!UUID.fromString(id).toString().equals(id)) return;
+        } catch (IllegalArgumentException e) {
+            return;
+        }
+
+        String recipient = room ? "" : fields[2];
+        String text = fields[fields.length - 1].strip();
+        if (text.isEmpty() || text.length() > 4000) {
+            client.send("FAILED2|" + id + "|Enter a message between 1 and 4000 characters.");
+            return;
+        }
+        if (!room && !clients.containsKey(recipient)) {
+            client.send("FAILED2|" + id + "|Recipient not connected: " + recipient);
+            return;
+        }
+
+        try {
+            chat.publish("V2|" + id + "|" + System.currentTimeMillis() + "|"
+                    + recipient + "|" + sender + "|" + text);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Chat worker interrupted", e);
+        } catch (java.util.concurrent.ExecutionException | org.apache.kafka.common.KafkaException e) {
+            client.send("FAILED2|" + id + "|Kafka could not confirm the message.");
+        }
+    }
+
+    private void deliverTracked(String event) {
+        String[] fields = event.split("\\|", 6);
+        if (fields.length != 6) return;
+        String id = fields[1];
+        String time = fields[2];
+        String recipient = fields[3];
+        String sender = fields[4];
+        String payload = id + "|" + sender + "|" + time + "|" + fields[5];
+        String confirmation = "SENT2|" + id + "|" + time;
+        if (recipient.isEmpty()) {
+            clients.forEach((name, client) -> {
+                if (!name.equals(sender)) client.trySend("ROOM2|" + payload);
+            });
+            sendTo(sender, confirmation);
+            return;
+        }
+
+        ReceiptKey key = new ReceiptKey(sender, id);
+        PendingReceipt pending = new PendingReceipt(recipient);
+        synchronized (pending) {
+            // Register before sending so a fast recipient can acknowledge safely.
+            if (clients.containsKey(sender)) receipts.put(key, pending);
+            if (sendTo(recipient, "DIRECT2|" + payload)) {
+                sendTo(sender, confirmation);
+            } else {
+                receipts.remove(key, pending);
+                sendTo(sender, "FAILED2|" + id + "|Recipient disconnected: " + recipient);
+            }
+        }
+    }
+
+    // Nimai: Forwards a read receipt only when it comes from the intended recipient.
+    private void forwardReceipt(String reader, String request) {
+        String[] fields = request.split("\\|", 3);
+        if (fields.length != 3) return;
+        ReceiptKey key = new ReceiptKey(fields[1], fields[2]);
+        PendingReceipt pending = receipts.get(key);
+        if (pending == null || !pending.recipient().equals(reader)) return;
+        synchronized (pending) {
+            if (receipts.remove(key, pending)) sendTo(key.sender(), "READ2|" + key.id());
+        }
+    }
+
     private void deliver(String event) {
+        if (event.startsWith("V2|")) {
+            deliverTracked(event);
+            return;
+        }
         String[] fields = event.split("\\|", 3);
         if (fields.length != 3) return;
         String recipient = fields[0];
