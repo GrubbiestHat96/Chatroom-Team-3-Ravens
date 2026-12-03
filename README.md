@@ -18,6 +18,20 @@ for the server.
 
 ## Host the room
 
+From Bash (including Git Bash), initialize and start Kafka with:
+
+```bash
+bash ./start-message-broker.sh /path/to/kafka_2.13-4.1.2
+```
+
+The Kafka folder can instead be supplied through `KAFKA_HOME`. Keep that
+terminal open. In a second Bash terminal, build the project, start the chat
+server, and open the host's client with:
+
+```bash
+bash ./start-chatroom.sh --host
+```
+
 Start an Apache Kafka 4.1.2 broker using the
 [Kafka quickstart](https://kafka.apache.org/41/getting-started/quickstart/).
 The default broker address is `localhost:9092`. On Windows, run the Kafka
@@ -35,6 +49,22 @@ the chat server running. The server creates its topic on startup. If port
 5001 is already occupied, check whether your chat server is already running.
 
 ## Join on a desktop
+
+Participants using Bash can build and join in one command:
+
+```bash
+./start-chatroom.sh
+```
+
+This connects to `172.31.11.172:5001`. To join a different host, pass its
+address and port:
+
+```bash
+bash ./start-chatroom.sh 192.168.1.25 5001
+```
+
+Use `--no-build` after the script name to reuse an existing build. Run either
+script with `--help` to see all options.
 
 Open `RavensChat.exe` from the complete Windows app folder, or run the
 Maven-built desktop JAR with Java 25:
