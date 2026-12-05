@@ -52,9 +52,9 @@ public class LoginGUI extends JFrame {
 	JTextArea passFeedback;
 
 	
-	private final Color PRIMARY_COLOR = new Color(40, 87, 125);    // Modern Blue
-	private final Color PRIMARY_DARK = new Color(20, 67, 105);      // Active Tab Blue
-	private final Color BG_COLOR = new Color(245, 247, 250);        // Light Gray Background
+	private final Color PRIMARY_COLOR = new Color(40, 87, 125);    // main blue color
+	private final Color PRIMARY_DARK = new Color(20, 67, 105);      // active Tab Blue
+	private final Color BG_COLOR = new Color(245, 247, 250);        // light gray background
 	private final Color CARD_BG = Color.WHITE;
 	private final Color TEXT_DARK = new Color(33, 37, 41);
 
@@ -91,7 +91,7 @@ public class LoginGUI extends JFrame {
 		banner.setBackground(PRIMARY_COLOR);
 		banner.setBorder(new EmptyBorder(25, 20, 20, 20));
 
-		JLabel welcomeTitle = new JLabel("Welcome to Ravens Chat");
+		JLabel welcomeTitle = new JLabel("Welcome to SonarConnect!");
 		welcomeTitle.setFont(new Font("Roboto", Font.BOLD, 28));
 		welcomeTitle.setForeground(Color.WHITE);
 		welcomeTitle.setAlignmentX(Component.CENTER_ALIGNMENT);

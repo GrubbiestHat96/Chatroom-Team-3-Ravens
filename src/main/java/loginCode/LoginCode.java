@@ -68,9 +68,9 @@ public class LoginCode {
 		char first = fname.charAt(0);
 		String temp = first + lname;
 		if(temp.length() > 16) {
-			user = temp.substring(0,14);
+			user = temp.substring(0,14).toLowerCase();
 		} else {
-			user = temp;
+			user = temp.toLowerCase();
 		}
 
 		if(storage.containsKey(user)) {
