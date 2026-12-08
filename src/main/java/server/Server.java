@@ -11,8 +11,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
+import database.DatabaseManager;
+import model.Message;
 
 public class Server {
+    private final DatabaseManager database = new DatabaseManager();
     private final ConcurrentSkipListMap<String, ClientHandler> clients = new ConcurrentSkipListMap<>();
 
     private record ReceiptKey(String sender, String id) {}
@@ -187,6 +190,7 @@ public class Server {
             // Register before sending so a fast recipient can acknowledge safely.
             if (clients.containsKey(sender)) receipts.put(key, pending);
             if (sendTo(recipient, "DIRECT2|" + payload)) {
+                database.storeMessage(recipient, new Message(sender, fields[5]));
                 sendTo(sender, confirmation);
             } else {
                 receipts.remove(key, pending);
@@ -222,6 +226,7 @@ public class Server {
             return;
         }
         if (sendTo(recipient, "DIRECT|" + sender + "|" + message)) {
+            database.storeMessage(recipient, new Message(sender, message));
             sendTo(sender, "SENT|" + recipient + "|" + message);
         } else {
             sendTo(sender, "NOTICE|Recipient disconnected: " + recipient);
